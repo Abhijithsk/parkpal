@@ -106,3 +106,7 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+from routers.concierge import router as concierge_router
+app.include_router(concierge_router)
+
