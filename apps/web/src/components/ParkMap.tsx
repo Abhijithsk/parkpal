@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { MAYA_CM } from '../lib/AppState'
+import { useApp } from '../lib/AppState'
 import type { Restaurant, Ride } from '../lib/types'
 
 interface Props {
@@ -37,6 +37,7 @@ export const MAP_LEGEND = [
 ]
 
 export default function ParkMap({ rides, restaurants, heightFilterOn, onSelectRide, onSelectRestaurant }: Props) {
+  const { activeGuest } = useApp()
   const [active, setActive] = useState<string | null>(null)
 
   const { pins, plotted, total } = useMemo(() => {
@@ -90,9 +91,9 @@ export default function ParkMap({ rides, restaurants, heightFilterOn, onSelectRi
           if (p.ride) {
             const r = p.ride
             const held = r.status === 'weather_hold'
-            const locked = heightFilterOn && r.min_height_cm > MAYA_CM
+            const locked = heightFilterOn && r.min_height_cm > activeGuest.height_cm
             const color = held ? '#3B6FA0' : waitColor(r.wait_minutes)
-            const label = `${r.name}, ${held ? 'weather hold' : `${r.wait_minutes ?? 'unknown'} minute wait`}${locked ? `, too tall for Maya, requires ${r.min_height_cm} centimetres` : ''}`
+            const label = `${r.name}, ${held ? 'weather hold' : `${r.wait_minutes ?? 'unknown'} minute wait`}${locked ? `, too tall for ${activeGuest.name}, requires ${r.min_height_cm} centimetres` : ''}`
             return (
               <g
                 key={p.key}
@@ -143,7 +144,7 @@ export default function ParkMap({ rides, restaurants, heightFilterOn, onSelectRi
                       {held ? 'Weather hold' : `${r.wait_minutes ?? '–'} min wait`} · {r.environment}
                     </text>
                     <text textAnchor="middle" y="2" fontSize="11" fill="#FFD27A">
-                      {locked ? `Too tall for Maya — requires ${r.min_height_cm} cm` : `Min ${r.min_height_cm} cm · tap to book`}
+                      {locked ? `Too tall for ${activeGuest.name} — requires ${r.min_height_cm} cm` : `Min ${r.min_height_cm} cm · tap to book`}
                     </text>
                   </g>
                 )}
@@ -198,7 +199,7 @@ export default function ParkMap({ rides, restaurants, heightFilterOn, onSelectRi
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded bg-ink" /> Food
         </span>
-        <span className="text-ink/60">Dimmed with a lock: too tall for Maya</span>
+        <span className="text-ink/60">Dimmed with a lock: too tall for {activeGuest.name}</span>
         {plotted < total && <span className="text-ink/60">{total - plotted} without coordinates (see Board View)</span>}
       </div>
     </div>

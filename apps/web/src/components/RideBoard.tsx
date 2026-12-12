@@ -1,4 +1,4 @@
-import { MAYA_CM } from '../lib/AppState'
+import { useApp } from '../lib/AppState'
 import type { Ride } from '../lib/types'
 
 interface Props {
@@ -15,6 +15,7 @@ function waitPill(m: number | null): string {
 }
 
 export default function RideBoard({ rides, heightFilterOn, onSelect }: Props) {
+  const { activeGuest } = useApp()
   if (rides.length === 0) {
     return (
       <p className="card border-dashed p-6 text-center text-sm">
@@ -26,7 +27,7 @@ export default function RideBoard({ rides, heightFilterOn, onSelect }: Props) {
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {rides.map((ride) => {
         const held = ride.status === 'weather_hold'
-        const tooTall = ride.min_height_cm > MAYA_CM
+        const tooTall = ride.min_height_cm > activeGuest.height_cm
         const dim = heightFilterOn && tooTall
         return (
           <li key={ride.id}>
@@ -59,7 +60,7 @@ export default function RideBoard({ rides, heightFilterOn, onSelect }: Props) {
               </div>
               {tooTall && (
                 <p className="rounded-md bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800">
-                  Too tall for Maya — requires {ride.min_height_cm} cm
+                  Too tall for ${activeGuest.name} — requires {ride.min_height_cm} cm
                 </p>
               )}
               <p className="mt-auto text-sm font-semibold text-ink/80">

@@ -77,6 +77,8 @@ def create_app() -> FastAPI:
     app.include_router(reservations_router)
     app.include_router(dining_router)
     app.include_router(admin_router)
+    from routers import guests
+    app.include_router(guests.router)
     app.include_router(sse.router)
 
     @app.get("/health")

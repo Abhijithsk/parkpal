@@ -15,6 +15,22 @@ import { isOrderDone, isRecord } from './format'
 import type { Order, ParkEvent, Toast, Tone } from './types'
 
 export const MAYA_CM = 105
+export interface GuestProfile {
+  id: string
+  family_id: string
+  name: string
+  height_cm: number
+  is_child: boolean
+}
+
+const FALLBACK_GUEST: GuestProfile = {
+  id: 'maya',
+  family_id: 'f0000000-0000-4000-8000-000000000001',
+  name: 'Maya',
+  height_cm: MAYA_CM,
+  is_child: true,
+}
+
 const STREAM_URL = '/api/alerts/stream/all'
 const NAMED_EVENTS = [
   'WEATHER_HOLD',
@@ -89,6 +105,10 @@ interface AppState {
   dismissReadyAlert: () => void
   familyId: string
   setFamilyId: (id: string) => void
+  guests: GuestProfile[]
+  activeGuest: GuestProfile
+  setActiveGuestId: (id: string) => void
+  addGuest: (input: { name: string; height_cm: number; is_child: boolean }) => Promise<void>
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -108,12 +128,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = usePersistentState<Order[]>('parkpal.orders', [])
   const [readyAlert, setReadyAlert] = useState<Order | null>(null)
   const [storedFamily, setStoredFamily] = usePersistentState<string>('parkpal.familyId', '')
+  const [guests, setGuests] = useState<GuestProfile[]>([FALLBACK_GUEST])
+  const [activeGuestId, setActiveGuestId] = usePersistentState<string>('parkpal.activeGuestId', '')
   const ordersRef = useRef<Order[]>(orders)
   const seq = useRef(0)
   const timers = useRef<Set<number>>(new Set())
   const refreshTimer = useRef<number | null>(null)
 
   const familyId = storedFamily || import.meta.env.VITE_MAYA_FAMILY_ID || ''
+
+
+  useEffect(() => {
+    const fid = familyId || FALLBACK_GUEST.family_id
+    fetch(`/api/guests?family_id=${encodeURIComponent(fid)}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows: GuestProfile[]) => {
+        if (Array.isArray(rows) && rows.length > 0) {
+          setGuests(rows)
+          setActiveGuestId((cur) => {
+            if (cur && rows.some((g) => g.id === cur)) return cur
+            const maya = rows.find((g) => g.name.toLowerCase() === 'maya')
+            return (maya ?? rows[0]).id
+          })
+        }
+      })
+      .catch(() => {})
+  }, [familyId, setActiveGuestId])
+
+  const activeGuest = useMemo(
+    () => guests.find((g) => g.id === activeGuestId) ?? guests[0] ?? FALLBACK_GUEST,
+    [guests, activeGuestId],
+  )
+
+  const addGuest = useCallback(
+    async (input: { name: string; height_cm: number; is_child: boolean }) => {
+      const fid = familyId || FALLBACK_GUEST.family_id
+      const res = await fetch('/api/guests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, family_id: fid }),
+      })
+      if (!res.ok) throw new Error(`Failed to add guest (${res.status})`)
+      const created = (await res.json()) as GuestProfile
+      setGuests((prev) => [...prev, created])
+      setActiveGuestId(created.id)
+    },
+    [familyId, setActiveGuestId],
+  )
 
   const refresh = useCallback(() => setRefreshTick((n) => n + 1), [])
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
@@ -253,8 +314,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissReadyAlert,
       familyId,
       setFamilyId: setStoredFamily,
+      guests,
+      activeGuest,
+      setActiveGuestId,
+      addGuest,
     }),
-    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, readyAlert, dismissReadyAlert, familyId, setStoredFamily],
+    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, readyAlert, dismissReadyAlert, familyId, setStoredFamily, guests, activeGuest, setActiveGuestId, addGuest],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

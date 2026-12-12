@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Drawer from './Drawer'
 import { ShieldIcon } from './Icons'
 import { conciergeChat, rebookWeather } from '../lib/api'
-import { MAYA_CM, useApp } from '../lib/AppState'
+import { useApp } from '../lib/AppState'
 import { errMsg, isRecord } from '../lib/format'
 import type { ConciergeResult, Ride } from '../lib/types'
 
@@ -13,13 +13,13 @@ interface Msg {
   result?: ConciergeResult
 }
 
-const CHIPS = [
+const chipsFor = (name: string) => [
   'Book me a slot on Thunder Run',
-  'What indoor rides can Maya ride?',
-  'Plan a safe 2-hour indoor itinerary for Maya',
+  `What indoor rides can ${name} ride?`,
+  `Plan a safe 2-hour indoor itinerary for ${name}`,
 ]
 
-const isSafe = (r: Ride) => r.status !== 'weather_hold' && r.min_height_cm <= MAYA_CM
+const isSafe = (r: Ride, heightCm: number) => r.status !== 'weather_hold' && r.min_height_cm <= heightCm
 
 function actionLabel(a: unknown): string {
   if (typeof a === 'string') return a
@@ -31,7 +31,7 @@ function actionLabel(a: unknown): string {
 }
 
 /** Safe rides referenced by the BFF's actions or named in the reply; for a blocked request, falls back to indoor rides Maya can ride. */
-function alternativesFor(r: ConciergeResult, rides: Ride[]): Ride[] {
+function alternativesFor(r: ConciergeResult, rides: Ride[], heightCm: number): Ride[] {
   const text = r.reply.toLowerCase()
   const refs = new Set<string>()
   for (const a of r.actions) {
@@ -39,17 +39,18 @@ function alternativesFor(r: ConciergeResult, rides: Ride[]): Ride[] {
     else if (isRecord(a)) for (const v of Object.values(a)) if (typeof v === 'string') refs.add(v.toLowerCase())
   }
   const hits = rides.filter(
-    (x) => isSafe(x) && (text.includes(x.name.toLowerCase()) || refs.has(x.id.toLowerCase()) || refs.has(x.name.toLowerCase())),
+    (x) => isSafe(x, heightCm) && (text.includes(x.name.toLowerCase()) || refs.has(x.id.toLowerCase()) || refs.has(x.name.toLowerCase())),
   )
   if (hits.length > 0 || !r.guardrail_blocked) return hits.slice(0, 4)
-  return rides.filter((x) => isSafe(x) && x.environment === 'indoor').slice(0, 4)
+  return rides.filter((x) => isSafe(x, heightCm) && x.environment === 'indoor').slice(0, 4)
 }
 
 function Alternatives({ rides, onPick }: { rides: Ride[]; onPick: (r: Ride) => void }) {
+  const { activeGuest } = useApp()
   if (rides.length === 0) return null
   return (
     <div className="mt-3">
-      <p className="text-xs font-semibold text-ink/70">Safe for Maya — tap to book</p>
+      <p className="text-xs font-semibold text-ink/70">Safe for {activeGuest.name} — tap to book</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {rides.map((r) => (
           <button key={r.id} onClick={() => onPick(r)} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">
@@ -91,7 +92,7 @@ export default function ConciergeDrawer({
   rides: Ride[]
   onPickRide: (r: Ride) => void
 }) {
-  const { refresh } = useApp()
+  const { refresh , activeGuest } = useApp()
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -104,7 +105,7 @@ export default function ConciergeDrawer({
 
   const alts = useMemo(() => {
     const m = new Map<number, Ride[]>()
-    for (const x of msgs) if (x.result) m.set(x.id, alternativesFor(x.result, rides))
+    for (const x of msgs) if (x.result) m.set(x.id, alternativesFor(x.result, rides, activeGuest.height_cm))
     return m
   }, [msgs, rides])
 
@@ -141,7 +142,7 @@ export default function ConciergeDrawer({
       open={open}
       onClose={onClose}
       title="Park Concierge"
-      subtitle={`Ask about rides for Maya (${MAYA_CM} cm)`}
+      subtitle={`Ask about rides for ${activeGuest.name} (${activeGuest.height_cm} cm)`}
       footer={
         <form
           onSubmit={(e) => {
@@ -165,7 +166,7 @@ export default function ConciergeDrawer({
       <div className="space-y-4">
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
-            {CHIPS.map((c) => (
+            {chipsFor(activeGuest.name).map((c) => (
               <button key={c} className="btn-ghost !rounded-full !py-1.5 text-left" disabled={busy} onClick={() => send(c)}>
                 {c}
               </button>

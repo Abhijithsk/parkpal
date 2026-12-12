@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import AlertBanner, { ConnectionPill } from './components/AlertBanner'
-import { ShieldIcon } from './components/Icons'
+import GuestSwitcher from './components/GuestSwitcher'
 import ReadyAlert from './components/ReadyAlert'
 import GuestApp from './views/GuestApp'
 import ParkOps from './views/ParkOps'
-import { MAYA_CM } from './lib/AppState'
 
 type Mode = 'guest' | 'ops'
 
@@ -33,11 +32,7 @@ export default function App() {
               {ops && <p className="mt-0.5 text-[11px] font-semibold text-slate-400">Control room</p>}
             </div>
             <ConnectionPill dark={ops} />
-            {!ops && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-800 md:inline-flex">
-                <ShieldIcon /> Maya · {MAYA_CM} cm
-              </span>
-            )}
+            {!ops && <GuestSwitcher />}
           </div>
           <div role="group" aria-label="App mode" className={`inline-flex rounded-lg p-1 ${ops ? 'bg-slate-800' : 'bg-sky'}`}>
             {([

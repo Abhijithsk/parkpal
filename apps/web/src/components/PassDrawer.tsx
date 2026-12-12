@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Drawer from './Drawer'
 import Ticket from './Ticket'
 import { createReservation, getRide } from '../lib/api'
-import { MAYA_CM, useApp } from '../lib/AppState'
+import { useApp } from '../lib/AppState'
 import { errMsg, fmtTime } from '../lib/format'
 import type { Pass, Ride, RideDetail, Slot } from '../lib/types'
 
@@ -14,7 +14,7 @@ interface Props {
 }
 
 export default function PassDrawer({ ride, heightFilterOn, onClose, onBooked }: Props) {
-  const { familyId, setFamilyId, refresh } = useApp()
+  const { familyId, setFamilyId, refresh , activeGuest } = useApp()
   const [detail, setDetail] = useState<RideDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,7 +44,7 @@ export default function PassDrawer({ ride, heightFilterOn, onClose, onBooked }: 
     }
   }, [slug])
 
-  const tooTall = heightFilterOn && (detail?.min_height_cm ?? ride?.min_height_cm ?? 0) > MAYA_CM
+  const tooTall = heightFilterOn && (detail?.min_height_cm ?? ride?.min_height_cm ?? 0) > activeGuest.height_cm
   const held = (detail?.status ?? ride?.status) === 'weather_hold'
   const selected: Slot | undefined = detail?.slots.find((s) => s.id === slotId)
   const maxRiders = Math.max(1, Math.min(6, selected?.remaining ?? 6))
@@ -134,7 +134,7 @@ export default function PassDrawer({ ride, heightFilterOn, onClose, onBooked }: 
         <div className="space-y-4">
           {tooTall && (
             <p className="rounded-lg bg-[#FFE9E1] px-3 py-2 text-sm font-semibold text-[#7a2410]" role="alert">
-              Too tall for Maya — requires {detail?.min_height_cm ?? ride?.min_height_cm} cm. Switch the height filter to
+              Too tall for ${activeGuest.name} — requires {detail?.min_height_cm ?? ride?.min_height_cm} cm. Switch the height filter to
               All Heights to book for another rider.
             </p>
           )}

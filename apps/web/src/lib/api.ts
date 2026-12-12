@@ -169,7 +169,7 @@ export async function createOrder(input: OrderInput): Promise<Order> {
   // so this works whichever naming the BFF's OrderCreate schema chose.
   const r = await request<Record<string, unknown>>('POST', '/api/orders', {
     family_id: input.familyId,
-    guest_id: 'maya',
+    guest_id: (JSON.parse(localStorage.getItem('parkpal.activeGuestId') || '"maya"') || 'maya'),
     restaurant_id: input.restaurant.id,
     items: input.lines.map((l) => ({
       menu_item_id: l.item.id,
@@ -214,13 +214,13 @@ function toConcierge(r: unknown): ConciergeResult {
 }
 
 export async function conciergeChat(message: string): Promise<ConciergeResult> {
-  return toConcierge(await request<unknown>('POST', '/api/concierge/chat', { guest_id: 'maya', message }))
+  return toConcierge(await request<unknown>('POST', '/api/concierge/chat', { guest_id: (JSON.parse(localStorage.getItem('parkpal.activeGuestId') || '"maya"') || 'maya'), message }))
 }
 
 export async function rebookWeather(): Promise<ConciergeResult> {
   return toConcierge(
     await request<unknown>('POST', '/api/concierge/rebook-weather', {
-      guest_id: 'maya',
+      guest_id: (JSON.parse(localStorage.getItem('parkpal.activeGuestId') || '"maya"') || 'maya'),
       affected_ride_id: 'thunder-run',
     }),
   )
