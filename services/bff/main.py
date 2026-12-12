@@ -12,7 +12,7 @@ from redis.asyncio import Redis
 from db import create_pool
 from otel import setup_otel
 from ratelimit import SlidingWindowRateLimitMiddleware
-from routers import admin_router, dining_router, reservations_router, rides_router
+from routers import admin_router, dining_router, reservations_router, rides_router, sse
 from settings import get_settings
 from slots import load_claim_script
 from wait_consumer import consume_wait_times
@@ -77,6 +77,7 @@ def create_app() -> FastAPI:
     app.include_router(reservations_router)
     app.include_router(dining_router)
     app.include_router(admin_router)
+    app.include_router(sse.router)
 
     @app.get("/health")
     async def health():
