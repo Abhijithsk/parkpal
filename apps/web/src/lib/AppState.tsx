@@ -1,0 +1,261 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react'
+import { playReadyChime } from './audio'
+import { isOrderDone, isRecord } from './format'
+import type { Order, ParkEvent, Toast, Tone } from './types'
+
+export const MAYA_CM = 105
+const STREAM_URL = '/api/alerts/stream/all'
+const NAMED_EVENTS = [
+  'WEATHER_HOLD',
+  'WEATHER_CLEARED',
+  'WEATHER_RESET',
+  'TRAY_READY',
+  'ORDER_READY',
+  'AGENT_REBOOKED',
+  'ORDER_STATUS',
+  'RESERVATION_CREATED',
+  'alert',
+  'weather',
+  'food',
+  'concierge',
+]
+const SILENT = new Set(['ping', 'heartbeat', 'keepalive', 'connected'])
+
+export function classify(type: string): { tone: Tone; title: string } {
+  const t = type.toUpperCase()
+  if (t.includes('TRAY') || t.includes('READY')) return { tone: 'ok', title: 'Order ready' }
+  if (t.includes('REBOOK') || t.includes('AGENT')) return { tone: 'agent', title: 'Concierge rebooked you' }
+  if (t.includes('CLEAR') || t.includes('RESET')) return { tone: 'info', title: 'Weather cleared' }
+  if (t.includes('WEATHER') || t.includes('RAIN') || t.includes('HOLD')) return { tone: 'warn', title: 'Weather hold' }
+  return { tone: 'info', title: type }
+}
+
+function describe(type: string, title: string, obj: Record<string, unknown>): string {
+  const direct = obj.message ?? obj.body ?? obj.detail ?? obj.text ?? obj.reply
+  if (typeof direct === 'string' && direct) return direct
+  const ride = obj.ride_name ?? obj.ride_id ?? obj.affected_ride_id
+  const to = obj.new_ride_id ?? obj.to_ride_id ?? obj.replacement_ride_id
+  if (typeof ride === 'string' && typeof to === 'string') return `${ride} → ${to}`
+  if (typeof ride === 'string') return `${title}: ${ride}`
+  return type
+}
+
+export function usePersistentState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? (JSON.parse(raw) as T) : initial
+    } catch {
+      return initial
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      /* storage unavailable (private mode): keep in memory only */
+    }
+  }, [key, value])
+  return [value, setValue]
+}
+
+interface AppState {
+  live: boolean
+  events: ParkEvent[]
+  eventCount: number
+  toasts: Toast[]
+  dismissToast: (id: number) => void
+  clearEvents: () => void
+  refreshTick: number
+  refresh: () => void
+  orders: Order[]
+  /** Most recently placed order. */
+  order: Order | null
+  upsertOrder: (o: Order) => void
+  /** Moves an order to a new status. Passing no id targets the newest unfinished order. Fires the ready alert on the transition to ready. */
+  patchOrder: (id: string | undefined, status: string) => Order | null
+  readyAlert: Order | null
+  dismissReadyAlert: () => void
+  familyId: string
+  setFamilyId: (id: string) => void
+}
+
+const Ctx = createContext<AppState | null>(null)
+
+export function useApp(): AppState {
+  const v = useContext(Ctx)
+  if (!v) throw new Error('useApp must be used inside <AppProvider>')
+  return v
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [live, setLive] = useState(false)
+  const [events, setEvents] = useState<ParkEvent[]>([])
+  const [eventCount, setEventCount] = useState(0)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [refreshTick, setRefreshTick] = useState(0)
+  const [orders, setOrders] = usePersistentState<Order[]>('parkpal.orders', [])
+  const [readyAlert, setReadyAlert] = useState<Order | null>(null)
+  const [storedFamily, setStoredFamily] = usePersistentState<string>('parkpal.familyId', '')
+  const ordersRef = useRef<Order[]>(orders)
+  const seq = useRef(0)
+  const timers = useRef<Set<number>>(new Set())
+  const refreshTimer = useRef<number | null>(null)
+
+  const familyId = storedFamily || import.meta.env.VITE_MAYA_FAMILY_ID || ''
+
+  const refresh = useCallback(() => setRefreshTick((n) => n + 1), [])
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
+  const clearEvents = useCallback(() => setEvents([]), [])
+  const dismissReadyAlert = useCallback(() => setReadyAlert(null), [])
+
+  const commitOrders = useCallback(
+    (next: Order[]) => {
+      ordersRef.current = next
+      setOrders(next)
+    },
+    [setOrders],
+  )
+
+  const upsertOrder = useCallback(
+    (o: Order) => {
+      const rest = ordersRef.current.filter((x) => x.id !== o.id)
+      commitOrders([o, ...rest].slice(0, 20))
+    },
+    [commitOrders],
+  )
+
+  // The transition check reads a ref, so React StrictMode's double-invoked updaters can never double-fire the alert,
+  // and a TRAY_READY that follows a Park Ops update is a harmless no-op.
+  const patchOrder = useCallback(
+    (id: string | undefined, status: string): Order | null => {
+      const cur = ordersRef.current
+      const idx = id !== undefined ? cur.findIndex((o) => o.id === id) : cur.findIndex((o) => !isOrderDone(o))
+      if (idx < 0) return null
+      const target = cur[idx]
+      if (target.status === status) return null
+      const updated: Order = { ...target, status }
+      commitOrders(cur.map((o, i) => (i === idx ? updated : o)))
+      if (status === 'ready') {
+        setReadyAlert(updated)
+        playReadyChime()
+      }
+      return updated
+    },
+    [commitOrders],
+  )
+
+  useEffect(() => {
+    let es: EventSource | null = null
+    let retry: number | null = null
+    let disposed = false
+
+    const readyFromEvent = (obj: Record<string, unknown>) => {
+      const nested = isRecord(obj.payload) ? obj.payload : {}
+      const ids = [obj.order_id, obj.orderId, nested.order_id].filter((v) => v != null).map(String)
+      const codes = [obj.pickup_code, nested.pickup_code].filter((v) => v != null).map(String)
+      if (ids.length === 0 && codes.length === 0) {
+        patchOrder(undefined, 'ready') // event names no order: it is for the newest pending one
+        return
+      }
+      const match = ordersRef.current.find((o) => ids.includes(o.id) || codes.includes(o.code))
+      if (match) patchOrder(match.id, 'ready')
+    }
+
+    const handle = (name: string, e: MessageEvent<string>) => {
+      const raw = e.data
+      if (!raw) return
+      let payload: unknown = raw
+      try {
+        payload = JSON.parse(raw)
+      } catch {
+        /* plain-text event */
+      }
+      const obj = isRecord(payload) ? payload : {}
+      const type = String(obj.type ?? obj.event_type ?? obj.event ?? obj.code ?? (name === 'message' ? 'MESSAGE' : name))
+      if (SILENT.has(type.toLowerCase())) return
+
+      const { tone, title } = classify(type)
+      const id = ++seq.current
+      const receivedAt = new Date().toISOString()
+      setEvents((prev) => [{ id, receivedAt, type, tone, payload }, ...prev].slice(0, 200))
+      setEventCount((n) => n + 1)
+
+      if (tone !== 'info') {
+        const toast: Toast = { id, tone, title, message: describe(type, title, obj) }
+        setToasts((prev) => [toast, ...prev].slice(0, 4))
+        const t = window.setTimeout(() => {
+          timers.current.delete(t)
+          setToasts((prev) => prev.filter((x) => x.id !== id))
+        }, 9000)
+        timers.current.add(t)
+      }
+
+      if (tone === 'ok') readyFromEvent(obj)
+
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current)
+      refreshTimer.current = window.setTimeout(() => setRefreshTick((n) => n + 1), 250)
+    }
+
+    const connect = () => {
+      if (disposed) return
+      es = new EventSource(STREAM_URL)
+      es.onopen = () => setLive(true)
+      es.onmessage = (e) => handle('message', e)
+      for (const name of NAMED_EVENTS) es.addEventListener(name, (e) => handle(name, e as MessageEvent<string>))
+      es.onerror = () => {
+        setLive(false)
+        if (es && es.readyState === EventSource.CLOSED && !disposed) {
+          es.close()
+          retry = window.setTimeout(connect, 3000)
+        }
+      }
+    }
+    connect()
+
+    const pending = timers.current
+    return () => {
+      disposed = true
+      es?.close()
+      if (retry !== null) window.clearTimeout(retry)
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current)
+      pending.forEach((t) => window.clearTimeout(t))
+      pending.clear()
+    }
+  }, [patchOrder])
+
+  const value = useMemo<AppState>(
+    () => ({
+      live,
+      events,
+      eventCount,
+      toasts,
+      dismissToast,
+      clearEvents,
+      refreshTick,
+      refresh,
+      orders,
+      order: orders[0] ?? null,
+      upsertOrder,
+      patchOrder,
+      readyAlert,
+      dismissReadyAlert,
+      familyId,
+      setFamilyId: setStoredFamily,
+    }),
+    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, readyAlert, dismissReadyAlert, familyId, setStoredFamily],
+  )
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}

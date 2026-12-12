@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-canvas font-sans text-ink antialiased transition-colors duration-300; }
+  body.ops-body { background-color: #020617; }
+  :focus-visible { outline: 3px solid #FFB703; outline-offset: 2px; border-radius: 6px; }
+  button { @apply cursor-pointer disabled:cursor-not-allowed; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50; }
+  .btn-primary { @apply btn bg-ink text-white hover:bg-[#1d3a56]; }
+  .btn-ticket { @apply btn bg-ticket text-ink hover:bg-[#ffc533]; }
+  .btn-danger { @apply btn bg-coral text-white hover:bg-[#c94a25]; }
+  .btn-ghost { @apply btn border border-mist bg-white text-ink hover:bg-sky; }
+  .card { @apply rounded-2xl border border-mist bg-white shadow-[0_1px_2px_rgba(20,32,46,0.05),0_10px_28px_-14px_rgba(20,32,46,0.22)]; }
+  .badge { @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold; }
+}
+
+/* Weather-hold hazard stripes on ride cards */
+.hold-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg, rgba(228, 87, 46, 0.10) 0 10px, rgba(228, 87, 46, 0) 10px 20px);
+}
+
+/* Virtual pass: ticket stub with punched side notches */
+.stub {
+  --r: 11px;
+  -webkit-mask:
+    radial-gradient(circle var(--r) at 0 64%, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--r) at 100% 64%, #0000 97%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--r) at 0 64%, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--r) at 100% 64%, #0000 97%, #000) right / 51% 100% no-repeat;
+}
+.perforation {
+  background-image: linear-gradient(to right, rgba(18, 38, 58, 0.35) 50%, transparent 50%);
+  background-size: 12px 2px;
+  background-repeat: repeat-x;
+  height: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Map pins */
+.pin-pulse { transform-box: fill-box; transform-origin: center; animation: pinPulse 1.8s ease-out infinite; }
+@keyframes pinPulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.1); opacity: 0; } }
+.pin-halo { paint-order: stroke; stroke: #FAF6EE; stroke-width: 4px; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .pin-pulse { animation: none; opacity: 0.5; } }
+
+/* Boarding pass: notches punched where the perforation sits (right stub is 118px) */
+.boarding {
+  --stub: 118px; --r: 10px;
+  -webkit-mask:
+    radial-gradient(circle var(--r) at calc(100% - var(--stub)) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--r) at calc(100% - var(--stub)) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+  mask:
+    radial-gradient(circle var(--r) at calc(100% - var(--stub)) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--r) at calc(100% - var(--stub)) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+}
