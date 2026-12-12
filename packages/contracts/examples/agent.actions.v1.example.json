@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "action_id": "5e9a1d90-7c0f-4b6e-a4b7-0e6f3b2a9c03",
+  "trace_id": "trace-8f3a21c4d9e0",
+  "ts": "2026-06-14T09:21:05Z",
+  "family_id": "f0000000-0000-4000-8000-000000000001",
+  "action_type": "rebook_reservation",
+  "status": "executed",
+  "trigger": { "type": "rain_warning", "ref": "rain-warning-2026-06-14T09:20Z-frontier-ridge" },
+  "payload": {
+    "from_reservation_id": "10000000-0000-4000-8000-000000000001",
+    "to_reservation_id": "10000000-0000-4000-8000-000000000002",
+    "from_ride_id": "thunder-run",
+    "to_ride_id": "space-dome",
+    "to_slot_id": "9d4f6a20-1b7c-4e3d-8a55-2c1e0f7b6a04",
+    "message": "Rebooked all three of you onto Space Dome (indoor, 100 cm minimum)."
+  },
+  "guardrail": {
+    "passed": true,
+    "checks": [
+      { "name": "height_safety", "passed": true, "detail": "Maya 105 cm >= Space Dome 100 cm" },
+      { "name": "indoor_only_when_raining", "passed": true },
+      { "name": "slot_capacity", "passed": true },
+      { "name": "ride_open", "passed": true },
+      { "name": "family_ownership", "passed": true }
+    ]
+  }
+}

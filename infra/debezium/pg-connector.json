@@ -1,0 +1,43 @@
+{
+  "name": "parkpal-pg-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "debezium",
+    "database.password": "${DEBEZIUM_PG_PASSWORD}",
+    "database.dbname": "${POSTGRES_DB}",
+
+    "plugin.name": "pgoutput",
+    "slot.name": "parkpal_slot",
+    "slot.drop.on.stop": "false",
+    "publication.name": "parkpal_cdc",
+    "publication.autocreate.mode": "disabled",
+
+    "topic.prefix": "parkpal",
+    "schema.include.list": "public",
+    "table.include.list": "public.rides,public.reservations,public.food_orders",
+
+    "snapshot.mode": "initial",
+    "snapshot.locking.mode": "none",
+
+    "decimal.handling.mode": "string",
+    "tombstones.on.delete": "false",
+    "include.schema.changes": "false",
+    "provide.transaction.metadata": "false",
+
+    "heartbeat.interval.ms": "10000",
+
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false",
+
+    "topic.creation.default.replication.factor": "1",
+    "topic.creation.default.partitions": "1",
+    "topic.creation.default.cleanup.policy": "delete",
+    "topic.creation.default.retention.ms": "604800000"
+  }
+}

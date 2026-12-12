@@ -1,0 +1,21 @@
+{
+  "name": "@parkpal/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JSON Schema (draft 2020-12) event contracts shared by every ParkPal service and app",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./schemas/*": "./schemas/*",
+    "./examples/*": "./examples/*"
+  },
+  "files": ["index.js", "schemas", "examples"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}

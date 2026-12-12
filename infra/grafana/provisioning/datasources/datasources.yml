@@ -1,0 +1,36 @@
+apiVersion: 1
+
+deleteDatasources:
+  - name: Prometheus
+    orgId: 1
+  - name: ParkPal Postgres
+    orgId: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 15s
+      httpMethod: POST
+
+  # Read-only role (parkpal_ro) so dashboards can never mutate park data.
+  - name: ParkPal Postgres
+    uid: parkpal-pg
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    user: parkpal_ro
+    database: ${POSTGRES_DB}
+    editable: false
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: ${PARKPAL_RO_PASSWORD}

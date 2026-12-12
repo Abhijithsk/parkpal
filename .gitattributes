@@ -1,0 +1,8 @@
+# Shell scripts mounted into Linux containers must keep LF endings (Windows checkouts break them otherwise).
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf

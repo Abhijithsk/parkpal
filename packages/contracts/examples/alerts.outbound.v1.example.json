@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "alert_id": "rain-warning-2026-06-14T09:20Z-frontier-ridge",
+  "ts": "2026-06-14T09:20:00Z",
+  "type": "rain_warning",
+  "severity": "warning",
+  "audience": { "kind": "family", "id": "f0000000-0000-4000-8000-000000000001" },
+  "title": "Rain moving in",
+  "body": "Thunder Run will pause for weather in ~10 minutes. Tap to rebook your return time to an indoor ride.",
+  "ride_id": "thunder-run",
+  "reservation_id": "10000000-0000-4000-8000-000000000001",
+  "deep_link": "parkpal://virtual-pass/rebook",
+  "ttl_seconds": 1800,
+  "source": "alert-service"
+}

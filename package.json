@@ -1,0 +1,25 @@
+{
+  "name": "parkpal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ParkPal monorepo: theme park live queue, virtual pass & food pickup",
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=20.6.0",
+    "pnpm": ">=9"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-env.mjs",
+    "up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
+    "down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "stack:up": "pnpm run up",
+    "stack:down": "pnpm run down",
+    "reset": "docker compose --env-file .env -f infra/docker-compose.yml down -v --remove-orphans",
+    "ps": "docker compose --env-file .env -f infra/docker-compose.yml ps",
+    "logs": "docker compose --env-file .env -f infra/docker-compose.yml logs -f --tail=100",
+    "config:check": "docker compose --env-file .env -f infra/docker-compose.yml config -q",
+    "register-cdc": "node --env-file=.env scripts/register-cdc.mjs",
+    "verify-cdc": "node --env-file=.env scripts/verify-cdc.mjs",
+    "contracts:test": "pnpm --filter @parkpal/contracts test"
+  }
+}

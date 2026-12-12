@@ -1,0 +1,4 @@
+# JS/TS workspaces only. Python services (services/*) are managed by `uv` (added in Module 2+).
+packages:
+  - "apps/*"
+  - "packages/*"

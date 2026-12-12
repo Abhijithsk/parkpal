@@ -1,0 +1,322 @@
+# ParkPal local stack. Always invoke with the ROOT env file:
+#   docker compose --env-file .env -f infra/docker-compose.yml up -d     (or: pnpm run up)
+# (Compose resolves .env relative to this file's directory by default, NOT the repo root.)
+name: parkpal
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  parkpal-net:
+    name: parkpal-net
+
+volumes:
+  pg_data:
+  mongo_data:
+  redis_data:
+  redpanda_data:
+  prometheus_data:
+  grafana_data:
+
+services:
+  # ───────────────────────────── PostgreSQL 16 (CDC source) ─────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DEBEZIUM_PG_PASSWORD: ${DEBEZIUM_PG_PASSWORD:?set DEBEZIUM_PG_PASSWORD in .env}
+      PARKPAL_RO_PASSWORD: ${PARKPAL_RO_PASSWORD:?set PARKPAL_RO_PASSWORD in .env}
+      TZ: UTC
+      PGTZ: UTC
+    # wal_level=logical is mandatory for Debezium/pgoutput. Slots/senders sized above the 1 we need so
+    # a crash-looping connector re-creating a slot never exhausts them.
+    # max_slot_wal_keep_size caps WAL retained for a stalled/abandoned slot so the disk cannot fill.
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_slot_wal_keep_size=2GB
+      - -c
+      - wal_sender_timeout=60s
+      - -c
+      - timezone=UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/00-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      # -h 127.0.0.1 forces TCP. The image's temporary bootstrap server (which runs init scripts)
+      # listens on the unix socket only, so a socket-based pg_isready reports "healthy" too early and
+      # Debezium would connect before the schema/publication exist.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  # ───────────────────────────── MongoDB 7 ─────────────────────────────
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-parkpal}
+      MONGO_DB: ${MONGO_DB:-parkpal}
+      MONGO_APP_USER: ${MONGO_APP_USER:-parkpal_app}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MONGO_HOST_PORT:-27018}:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo/init.js:/docker-entrypoint-initdb.d/10-init.js:ro
+    healthcheck:
+      # The entrypoint's temporary mongod already answers ping on localhost while init scripts are still
+      # running. Gate "healthy" on the LAST collection init.js creates (alerts_log) so dependents never
+      # see a half-initialised database.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --eval "if (!db.getSiblingDB(process.env.MONGO_DB).getCollectionNames().includes('alerts_log')) quit(1)"
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  # ───────────────────────────── Redis 7 (pub/sub → SSE fan-out, rate limiting) ─────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}   # lets redis-cli authenticate without -a (no warning, no argv leak)
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ───────────────────────────── Redpanda (Kafka API) ─────────────────────────────
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    # Two listeners: `internal` for containers (redpanda:9092) and `external` for host apps.
+    # The external advertised port MUST equal the published host port or host clients get redirected to a
+    # dead address after bootstrap, hence the identical ${REDPANDA_KAFKA_HOST_PORT} on both sides.
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:${REDPANDA_KAFKA_HOST_PORT:-19092}
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:${REDPANDA_KAFKA_HOST_PORT:-19092}
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+      - --set
+      - redpanda.auto_create_topics_enabled=true
+    # Schema registry (8081) and pandaproxy (8082) intentionally NOT published: 8081 collides with Metro/Expo.
+    ports:
+      - "127.0.0.1:${REDPANDA_KAFKA_HOST_PORT:-19092}:${REDPANDA_KAFKA_HOST_PORT:-19092}"
+      - "127.0.0.1:${REDPANDA_ADMIN_HOST_PORT:-19644}:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -qE 'Healthy:.+true'"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  # One-shot: pre-creates domain + CDC topics with explicit retention so consumers never race topic auto-creation.
+  redpanda-init:
+    image: redpandadata/redpanda:v24.2.7
+    restart: "no"
+    logging: *default-logging
+    networks: [parkpal-net]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -u
+        B="redpanda:9092"
+        mk() { # name retention_ms
+          rpk -X brokers=$$B topic create "$$1" -p 1 -r 1 -c retention.ms="$$2" 2>&1 | grep -v -i "already exists" || true
+        }
+        mk ride.wait.v1                        3600000
+        mk crowd.footfall.v1                   3600000
+        mk alerts.outbound.v1                  86400000
+        mk agent.actions.v1                    604800000
+        mk parkpal.public.rides                604800000
+        mk parkpal.public.reservations         604800000
+        mk parkpal.public.food_orders          604800000
+        mk __debezium-heartbeat.parkpal        3600000
+        echo "== topics =="
+        rpk -X brokers=$$B topic list
+        for t in ride.wait.v1 crowd.footfall.v1 alerts.outbound.v1 agent.actions.v1 parkpal.public.rides parkpal.public.reservations parkpal.public.food_orders; do
+          rpk -X brokers=$$B topic describe "$$t" >/dev/null 2>&1 || { echo "MISSING TOPIC $$t"; exit 1; }
+        done
+
+  redpanda-console:
+    image: redpandadata/console:v2.7.2
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      CONFIG_FILEPATH: /etc/console/config.yml
+    ports:
+      - "127.0.0.1:${REDPANDA_CONSOLE_HOST_PORT:-8088}:8080"
+    volumes:
+      - ./redpanda/console-config.yml:/etc/console/config.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/admin/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # ───────────────────────────── Debezium Connect (Postgres → Redpanda CDC) ─────────────────────────────
+  debezium-connect:
+    image: quay.io/debezium/connect:2.7.3.Final
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
+      GROUP_ID: parkpal-connect
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets
+      STATUS_STORAGE_TOPIC: _connect_statuses
+      # Single-broker dev cluster: RF must be 1 or Connect's internal topics can never be created.
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      HEAP_OPTS: "-Xms256M -Xmx768M"
+    ports:
+      - "127.0.0.1:${DEBEZIUM_HOST_PORT:-8083}:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+
+  # ───────────────────────────── Observability ─────────────────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.111.0
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    ports:
+      - "127.0.0.1:${OTEL_GRPC_HOST_PORT:-4317}:4317"
+      - "127.0.0.1:${OTEL_HTTP_HOST_PORT:-4318}:4318"
+    volumes:
+      - ./otel/otel-collector.yml:/etc/otelcol/config.yaml:ro
+    # No healthcheck: the image is distroless (no shell/curl/wget). Liveness is exposed on :13133 via the
+    # health_check extension and scraped by Prometheus (job otel-collector-self) instead.
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver   # k6 opening-rush load test writes metrics here
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # scrape the BFF running on the host (Linux needs this explicitly)
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9091}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9090/-/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [parkpal-net]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # consumed by provisioning/datasources/datasources.yml
+      POSTGRES_DB: ${POSTGRES_DB}
+      PARKPAL_RO_PASSWORD: ${PARKPAL_RO_PASSWORD}
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3030}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s

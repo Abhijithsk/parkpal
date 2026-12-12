@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "event_id": "7b0f1c1e-5a1d-4c52-9d0e-3d1b6f6f0a01",
+  "ts": "2026-06-14T09:15:30Z",
+  "ride_id": "thunder-run",
+  "status": "open",
+  "wait_minutes": 45,
+  "queue_length": 310,
+  "source": "ride-sim"
+}

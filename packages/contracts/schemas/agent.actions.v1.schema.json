@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://parkpal.dev/contracts/agent.actions.v1.schema.json",
+  "title": "agent.actions.v1",
+  "description": "An action proposed/executed by the concierge agent together with the verdict of the deterministic guardrails (height safety, rain-safety, capacity). Topic agent.actions.v1 (key = family_id). A status of 'executed' is only valid when guardrail.passed is true.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "action_id",
+    "trace_id",
+    "ts",
+    "family_id",
+    "action_type",
+    "status",
+    "trigger",
+    "guardrail"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "action_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "trace_id": {
+      "type": "string",
+      "minLength": 8,
+      "description": "Links to the document in Mongo agent_traces."
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "family_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "action_type": {
+      "enum": [
+        "rebook_reservation",
+        "suggest_indoor_dining",
+        "notify_family"
+      ]
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "executed",
+        "blocked_by_guardrail",
+        "failed"
+      ]
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "rain_warning",
+            "ride_weather_hold",
+            "ride_paused",
+            "user_request"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "description": "Source event id (alert_id / CDC offset / request id)."
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from_reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "to_reservation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "from_ride_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "to_ride_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "to_slot_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "restaurant_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "guardrail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passed",
+        "checks"
+      ],
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "passed"
+            ],
+            "properties": {
+              "name": {
+                "enum": [
+                  "height_safety",
+                  "indoor_only_when_raining",
+                  "slot_capacity",
+                  "ride_open",
+                  "family_ownership"
+                ]
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "executed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "guardrail": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action_type": {
+            "const": "rebook_reservation"
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "executed"
+            ]
+          }
+        },
+        "required": [
+          "action_type",
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "payload": {
+            "required": [
+              "from_reservation_id",
+              "to_ride_id",
+              "to_slot_id"
+            ],
+            "properties": {
+              "from_reservation_id": true,
+              "to_ride_id": true,
+              "to_slot_id": true
+            },
+            "type": "object"
+          }
+        }
+      }
+    }
+  ]
+}

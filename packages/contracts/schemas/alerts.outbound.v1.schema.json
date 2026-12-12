@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://parkpal.dev/contracts/alerts.outbound.v1.schema.json",
+  "title": "alerts.outbound.v1",
+  "description": "A user-facing alert produced by alert-service (from CDC + domain events) and fanned out via Redis pub/sub to SSE clients. Topic alerts.outbound.v1 (key = audience id or 'all').",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "alert_id",
+    "ts",
+    "type",
+    "severity",
+    "audience",
+    "title",
+    "body",
+    "ttl_seconds"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "alert_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 100,
+      "description": "Deterministic id (e.g. derived from source event) so redelivery is idempotent; unique index in Mongo alerts_log."
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "type": {
+      "enum": [
+        "rain_warning",
+        "ride_paused",
+        "ride_reopened",
+        "wait_time_drop",
+        "tray_ready",
+        "reservation_rebooked",
+        "pass_reminder"
+      ]
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ]
+    },
+    "audience": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "all",
+            "family",
+            "zone"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "family uuid or zone id; required unless kind = all."
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "family",
+              "zone"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": true,
+          "id": true
+        }
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "ride_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "reservation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "food_order_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "deep_link": {
+      "type": "string",
+      "pattern": "^parkpal://[a-z0-9/_\\-?=&.]+$",
+      "description": "In-app route opened when the alert is tapped."
+    },
+    "ttl_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400
+    },
+    "source": {
+      "enum": [
+        "alert-service",
+        "concierge-agent",
+        "operator"
+      ]
+    }
+  }
+}

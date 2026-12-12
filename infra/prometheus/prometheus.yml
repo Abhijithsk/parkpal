@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    env: local
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Collector internals (queue sizes, dropped spans, ...)
+  - job_name: otel-collector-self
+    static_configs:
+      - targets: ["otel-collector:8888"]
+
+  # App metrics + spanmetrics re-exported by the collector's prometheus exporter
+  - job_name: otel-app-metrics
+    honor_labels: true
+    static_configs:
+      - targets: ["otel-collector:8889"]
+
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets: ["redpanda:9644"]
+
+  # BFF runs on the host during development (Module 2). Shows DOWN until it starts; that is expected.
+  - job_name: parkpal-bff-direct
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
