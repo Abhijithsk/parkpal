@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState , useEffect } from 'react'
 import ConciergeDrawer from '../components/ConciergeDrawer'
 import FoodTab from '../components/FoodTab'
 import { ShieldIcon } from '../components/Icons'
@@ -15,7 +15,7 @@ type Tab = 'rides' | 'food' | 'passbook'
 
 export default function GuestApp() {
   const { activeGuest } = useApp()
-  const { orders } = useApp()
+  const { orders, clearOrders, refreshTick } = useApp()
   const [tab, setTab] = useState<Tab>('rides')
   const [view, setView] = useState<'map' | 'board'>('map')
   const [heightOn, setHeightOn] = useState(true)
@@ -25,6 +25,45 @@ export default function GuestApp() {
   const [passes, setPasses] = usePersistentState<Pass[]>('parkpal.passes', [])
   const { rides, loading, error } = useRides()
   const food = useRestaurants()
+
+
+  useEffect(() => {
+    if (passes.length === 0) return
+    let cancelled = false
+    const timers: number[] = []
+    async function checkRedeemed() {
+      try {
+        const res = await fetch('/api/reservations')
+        if (!res.ok || cancelled) return
+        const rows = (await res.json()) as Array<{ id?: string; pass_token?: string; status?: string; redeemed_at?: string | null }>
+        const redeemed = new Set<string>()
+        for (const r of rows) {
+          const st = (r.status || '').toLowerCase()
+          if (st === 'redeemed' || st === 'used' || st === 'cancelled' || r.redeemed_at) {
+            if (r.id) redeemed.add(r.id)
+            if (r.pass_token) redeemed.add(r.pass_token)
+          }
+        }
+        const toClear = passes.filter((p) => redeemed.has(p.id) || (p.pass_token && redeemed.has(p.pass_token)))
+        if (toClear.length > 0 && !cancelled) {
+          const ids = new Set(toClear.map((p) => p.id))
+          const t = window.setTimeout(() => {
+            setPasses((prev) => prev.filter((p) => !ids.has(p.id)))
+          }, 5000)
+          timers.push(t)
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    }
+    void checkRedeemed()
+    const poll = window.setInterval(() => void checkRedeemed(), 5000)
+    return () => {
+      cancelled = true
+      window.clearInterval(poll)
+      timers.forEach((t) => window.clearTimeout(t))
+    }
+  }, [passes, setPasses, refreshTick])
 
   const open = rides.filter((r) => r.status !== 'weather_hold').length
   const held = rides.length - open
@@ -132,6 +171,7 @@ export default function GuestApp() {
           passes={passes}
           orders={orders}
           onClearPasses={() => setPasses([])}
+          onClearOrders={clearOrders}
           onBrowseRides={() => setTab('rides')}
           onBrowseFood={() => setTab('food')}
         />

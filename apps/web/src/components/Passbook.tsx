@@ -7,11 +7,12 @@ interface Props {
   passes: Pass[]
   orders: Order[]
   onClearPasses: () => void
+  onClearOrders: () => void
   onBrowseRides: () => void
   onBrowseFood: () => void
 }
 
-export default function Passbook({ passes, orders, onClearPasses, onBrowseRides, onBrowseFood }: Props) {
+export default function Passbook({ passes, orders, onClearPasses, onClearOrders, onBrowseRides, onBrowseFood }: Props) {
   const active = orders.filter((o) => !(o.status === 'picked_up' || o.status === 'collected'))
   const past = orders.filter((o) => o.status === 'picked_up' || o.status === 'collected')
   return (
@@ -42,7 +43,14 @@ export default function Passbook({ passes, orders, onClearPasses, onBrowseRides,
       </section>
 
       <section aria-label="Food pickup orders" className="space-y-3">
-        <h2 className="font-display text-xl font-extrabold">Food pickup</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-xl font-extrabold">Food pickup</h2>
+          {orders.length > 0 && (
+            <button className="text-sm font-semibold underline" onClick={onClearOrders}>
+              Clear orders
+            </button>
+          )}
+        </div>
         {orders.length === 0 ? (
           <div className="card flex flex-col items-start gap-3 p-5">
             <p className="text-sm">No orders yet. Order ahead and your pickup code shows up here.</p>

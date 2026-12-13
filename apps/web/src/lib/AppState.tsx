@@ -101,6 +101,8 @@ interface AppState {
   upsertOrder: (o: Order) => void
   /** Moves an order to a new status. Passing no id targets the newest unfinished order. Fires the ready alert on the transition to ready. */
   patchOrder: (id: string | undefined, status: string) => Order | null
+  removeOrder: (id: string) => void
+  clearOrders: () => void
   readyAlert: Order | null
   dismissReadyAlert: () => void
   familyId: string
@@ -296,6 +298,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [patchOrder])
 
+  const removeOrder = useCallback(
+    (id: string) => {
+      setOrders((prev) => prev.filter((o) => o.id !== id))
+    },
+    [setOrders],
+  )
+
+  const clearOrders = useCallback(() => {
+    setOrders([])
+  }, [setOrders])
+
+  useEffect(() => {
+    const done = orders.filter((o) => isOrderDone(o))
+    if (done.length === 0) return
+    const timer = window.setTimeout(() => {
+      const doneIds = new Set(done.map((o) => o.id))
+      setOrders((prev) => prev.filter((o) => !doneIds.has(o.id)))
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [orders, setOrders])
+
   const value = useMemo<AppState>(
     () => ({
       live,
@@ -310,6 +333,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       order: orders[0] ?? null,
       upsertOrder,
       patchOrder,
+      removeOrder,
+      clearOrders,
       readyAlert,
       dismissReadyAlert,
       familyId,
@@ -319,7 +344,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setActiveGuestId,
       addGuest,
     }),
-    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, readyAlert, dismissReadyAlert, familyId, setStoredFamily, guests, activeGuest, setActiveGuestId, addGuest],
+    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, removeOrder, clearOrders, readyAlert, dismissReadyAlert, familyId, setStoredFamily, guests, activeGuest, setActiveGuestId, addGuest],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
