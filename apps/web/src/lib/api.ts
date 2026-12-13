@@ -38,6 +38,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = getToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
+  if (method !== 'GET' && !headers['Idempotency-Key'] && !headers['idempotency-key']) {
+    headers['Idempotency-Key'] =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  }
   const res = await fetch(path, {
     method,
     headers: Object.keys(headers).length ? headers : undefined,
