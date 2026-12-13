@@ -1,9 +1,10 @@
+import PaymentModal from './PaymentModal'
 import { useEffect, useState } from 'react'
 import Drawer from './Drawer'
 import Ticket from './Ticket'
 import { createReservation, getRide } from '../lib/api'
 import { useApp } from '../lib/AppState'
-import { errMsg, fmtTime } from '../lib/format'
+import { errMsg, fmtTime , fmtINR } from '../lib/format'
 import type { Pass, Ride, RideDetail, Slot } from '../lib/types'
 
 interface Props {
@@ -16,6 +17,10 @@ interface Props {
 export default function PassDrawer({ ride, heightFilterOn, onClose, onBooked }: Props) {
   const { familyId, setFamilyId, refresh , activeGuest } = useApp()
   const [detail, setDetail] = useState<RideDetail | null>(null)
+  const [payOpen, setPayOpen] = useState(false)
+  const minH = detail?.min_height_cm ?? ride?.min_height_cm ?? 0
+  const basePassFee = minH >= 120 ? 350 : minH >= 105 ? 250 : 150
+  const passFee = activeGuest.is_child ? Math.max(100, basePassFee - 50) : basePassFee
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [slotId, setSlotId] = useState<string | null>(null)
@@ -114,8 +119,8 @@ export default function PassDrawer({ ride, heightFilterOn, onClose, onBooked }: 
                   +
                 </button>
               </div>
-              <button className="btn-ticket" onClick={claim} disabled={!selected || claiming || tooTall || held || needsFamily}>
-                {claiming ? 'Claiming…' : 'Claim this slot'}
+              <button className="btn-ticket" onClick={() => setPayOpen(true)} disabled={!selected || claiming || tooTall || held || needsFamily}>
+                {claiming ? 'Claiming…' : `Pay ${fmtINR(passFee)} & claim slot`}
               </button>
             </div>
           </div>
@@ -184,7 +189,18 @@ export default function PassDrawer({ ride, heightFilterOn, onClose, onBooked }: 
               )
             })}
           </ul>
-        </div>
+              <PaymentModal
+        open={payOpen}
+        title={`Virtual Pass · ${detail?.name ?? ride?.name ?? 'Ride'}`}
+        subtitle={`${activeGuest.name} (${activeGuest.is_child ? 'Child rate' : 'Adult rate'})`}
+        amount={passFee}
+        onClose={() => setPayOpen(false)}
+        onSuccess={() => {
+          setPayOpen(false)
+          void claim()
+        }}
+      />
+    </div>
       )}
     </Drawer>
   )

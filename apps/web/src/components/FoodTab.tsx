@@ -1,3 +1,4 @@
+import PaymentModal from './PaymentModal'
 import { useMemo, useState } from 'react'
 import OrderTracker from './OrderTracker'
 import { createOrder } from '../lib/api'
@@ -16,6 +17,7 @@ export default function FoodTab({ restaurants, loading, error, focusId }: Props)
   const { order, upsertOrder, familyId, setFamilyId } = useApp()
   const [cart, setCart] = useState<Record<string, Record<string, number>>>({})
   const [placing, setPlacing] = useState<string | null>(null)
+  const [payTarget, setPayTarget] = useState<{ restaurant: Restaurant; amount: number } | null>(null)
   const [orderError, setOrderError] = useState<string | null>(null)
   const [familyDraft, setFamilyDraft] = useState('')
 
@@ -119,13 +121,25 @@ export default function FoodTab({ restaurants, loading, error, focusId }: Props)
                   <span className="tabular-nums">{fmtINR(t.price)}</span>
                 </p>
               )}
-              <button className="btn-ticket mt-3 w-full" disabled={t.count === 0 || placing !== null || !familyId} onClick={() => void place(r)}>
+              <button className="btn-ticket mt-3 w-full" disabled={t.count === 0 || placing !== null || !familyId} onClick={() => setPayTarget({ restaurant: r, amount: t.price ?? 0 })}>
                 {placing === r.id ? 'Placing order…' : t.count === 0 ? 'Add items to order' : `Place pickup order${t.price !== null ? ` · ${fmtINR(t.price)}` : ''}`}
               </button>
             </section>
           )
         })}
       </div>
+          <PaymentModal
+        open={payTarget !== null}
+        title={payTarget ? `Food Pickup · ${payTarget.restaurant.name}` : 'Food Pickup'}
+        subtitle="Pay online to send your order to the kitchen"
+        amount={payTarget?.amount ?? 0}
+        onClose={() => setPayTarget(null)}
+        onSuccess={() => {
+          const target = payTarget?.restaurant
+          setPayTarget(null)
+          if (target) void place(target)
+        }}
+      />
     </div>
   )
 }

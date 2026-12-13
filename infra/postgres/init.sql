@@ -337,18 +337,18 @@ INSERT INTO restaurants (id, name, zone, environment, prep_minutes, status, map_
   ('sunny-scoops',  'Sunny Scoops',  'Frontier Ridge', 'outdoor',  4, 'open', 640, 480);
 
 INSERT INTO menu_items (id, restaurant_id, name, category, price_cents, available) VALUES
-  ('nimbus-latte',         'cafe-nimbus',   'Cloud Latte',            'drink',   495, true),
-  ('nimbus-croissant',     'cafe-nimbus',   'Almond Croissant',       'snack',   425, true),
-  ('nimbus-grilled-cheese','cafe-nimbus',   'Grilled Cheese Melt',    'meal',    895, true),
-  ('pizza-margherita',     'galaxy-pizza',  'Margherita Slice',       'meal',    650, true),
-  ('pizza-pepperoni',      'galaxy-pizza',  'Pepperoni Slice',        'meal',    700, true),
-  ('pizza-lemonade',       'galaxy-pizza',  'Fresh Lemonade',         'drink',   395, true),
-  ('grill-burger',         'thunder-grill', 'Thunder Burger',         'meal',   1295, true),
-  ('grill-fries',          'thunder-grill', 'Loaded Fries',           'snack',   695, true),
-  ('grill-shake',          'thunder-grill', 'Chocolate Shake',        'drink',   595, true),
-  ('scoops-cone',          'sunny-scoops',  'Double Scoop Cone',      'dessert', 550, true),
-  ('scoops-sundae',        'sunny-scoops',  'Rainbow Sundae',         'dessert', 750, true),
-  ('scoops-sorbet',        'sunny-scoops',  'Mango Sorbet Cup',       'dessert', 450, true);
+  ('nimbus-latte',         'cafe-nimbus',   'Cloud Latte',            'drink', 4950, true),
+  ('nimbus-croissant',     'cafe-nimbus',   'Almond Croissant',       'snack', 4250, true),
+  ('nimbus-grilled-cheese','cafe-nimbus',   'Grilled Cheese Melt',    'meal', 8950, true),
+  ('pizza-margherita',     'galaxy-pizza',  'Margherita Slice',       'meal', 6500, true),
+  ('pizza-pepperoni',      'galaxy-pizza',  'Pepperoni Slice',        'meal', 7000, true),
+  ('pizza-lemonade',       'galaxy-pizza',  'Fresh Lemonade',         'drink', 3950, true),
+  ('grill-burger',         'thunder-grill', 'Thunder Burger',         'meal', 12950, true),
+  ('grill-fries',          'thunder-grill', 'Loaded Fries',           'snack', 6950, true),
+  ('grill-shake',          'thunder-grill', 'Chocolate Shake',        'drink', 5950, true),
+  ('scoops-cone',          'sunny-scoops',  'Double Scoop Cone',      'dessert', 5500, true),
+  ('scoops-sundae',        'sunny-scoops',  'Rainbow Sundae',         'dessert', 7500, true),
+  ('scoops-sorbet',        'sunny-scoops',  'Mango Sorbet Cup',       'dessert', 4500, true);
 
 -- Sample family: the Raos. Maya (105 cm) is below Thunder Run's 120 cm minimum, so she is booked as a
 -- NON-RIDER (waits with a parent / rider switch). Space Dome (100 cm) is rain-safe AND within her height,
