@@ -6,7 +6,7 @@ import ParkMap from '../components/ParkMap'
 import PassDrawer from '../components/PassDrawer'
 import Passbook, { activeOrderCount } from '../components/Passbook'
 import RideBoard from '../components/RideBoard'
-import { MAYA_CM, useApp, usePersistentState } from '../lib/AppState'
+import { useApp, usePersistentState } from '../lib/AppState'
 import { useRestaurants } from '../lib/useRestaurants'
 import { useRides } from '../lib/useRides'
 import type { Pass, Ride } from '../lib/types'
@@ -14,6 +14,7 @@ import type { Pass, Ride } from '../lib/types'
 type Tab = 'rides' | 'food' | 'passbook'
 
 export default function GuestApp() {
+  const { activeGuest } = useApp()
   const { orders } = useApp()
   const [tab, setTab] = useState<Tab>('rides')
   const [view, setView] = useState<'map' | 'board'>('map')
@@ -39,9 +40,9 @@ export default function GuestApp() {
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
       <section className="card flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-400 font-display text-2xl font-extrabold">M</div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-400 font-display text-2xl font-extrabold">{activeGuest.name.charAt(0).toUpperCase()}</div>
           <div>
-            <h1 className="font-display text-2xl font-extrabold leading-tight">Maya</h1>
+            <h1 className="font-display text-2xl font-extrabold leading-tight">{activeGuest.name}</h1>
             <p className="text-sm text-ink/70">
               <span className="font-semibold text-emerald-700">{open} open</span>
               {held > 0 && <span className="font-semibold text-sky-800"> · {held} on weather hold</span>}
@@ -54,7 +55,7 @@ export default function GuestApp() {
           </span>
           <div role="group" aria-label="Height filter" className="inline-flex rounded-lg bg-sky p-1">
             {[
-              { on: true, label: `${MAYA_CM} cm` },
+              { on: true, label: `${activeGuest.height_cm} cm` },
               { on: false, label: 'All Heights' },
             ].map((o) => (
               <button
