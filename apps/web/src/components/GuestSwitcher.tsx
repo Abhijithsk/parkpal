@@ -44,9 +44,9 @@ export default function GuestSwitcher() {
       >
         <ShieldIcon />
         <span>
-          {activeGuest.name} ? {activeGuest.height_cm} cm
+          {activeGuest.name} · {activeGuest.height_cm} cm
         </span>
-        <span className="text-xs opacity-70">?</span>
+        <span className="text-xs opacity-70">▾</span>
       </button>
 
       {open && (
