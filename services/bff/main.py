@@ -78,6 +78,8 @@ def create_app() -> FastAPI:
     app.include_router(dining_router)
     app.include_router(admin_router)
     from routers import guests
+    from routers import auth
+    app.include_router(auth.router)
     app.include_router(guests.router)
     app.include_router(sse.router)
 

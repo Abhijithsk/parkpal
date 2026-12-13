@@ -1,4 +1,6 @@
 from __future__ import annotations
+from fastapi import Depends
+from auth import require_ops
 
 import json
 from datetime import datetime, timezone
@@ -12,7 +14,7 @@ router = APIRouter(prefix="/admin/sim", tags=["admin"])
 RAIN_WAIT_BUMP = 25
 
 
-@router.post("/rain")
+@router.post("/rain", dependencies=[Depends(require_ops)])
 async def sim_rain(pool: PoolDep, redis: RedisDep):
     """Pause outdoor rides (weather_hold) — the 1-click rain-rebooking demo trigger."""
     async with pool.acquire() as conn:
@@ -55,7 +57,7 @@ async def sim_rain(pool: PoolDep, redis: RedisDep):
     }
 
 
-@router.post("/reset")
+@router.post("/reset", dependencies=[Depends(require_ops)])
 async def sim_reset(pool: PoolDep, redis: RedisDep):
     async with pool.acquire() as conn:
         rows = await conn.fetch(

@@ -1,4 +1,6 @@
 from __future__ import annotations
+from fastapi import Depends
+from auth import require_ops
 
 import secrets
 import string
@@ -178,7 +180,7 @@ async def create_order(body: CreateOrder, pool: PoolDep):
     }
 
 
-@router.patch("/api/orders/{order_id}/status")
+@router.patch("/api/orders/{order_id}/status", dependencies=[Depends(require_ops)])
 async def patch_order_status(order_id: UUID, body: PatchOrderStatus, pool: PoolDep):
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
