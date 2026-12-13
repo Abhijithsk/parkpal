@@ -91,7 +91,7 @@ export default function TurnstileScanner() {
           >
             {passes.map((p) => (
               <option key={p.id} value={p.pass_token}>
-                {p.ride_name} ? {p.rider_count} rider(s) ? [{p.status.toUpperCase()}]
+                {p.ride_name} · {p.rider_count} rider(s) · [{p.status.toUpperCase()}]
               </option>
             ))}
           </select>
