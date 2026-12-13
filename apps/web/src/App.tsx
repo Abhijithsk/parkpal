@@ -29,6 +29,7 @@ export default function App() {
     clearSession()
     setUser(null)
     setMode('guest')
+    window.location.assign('/')
   }
 
   if (!user) {

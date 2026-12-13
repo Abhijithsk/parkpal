@@ -33,8 +33,14 @@ export function saveSession(token: string, user: AuthUser) {
 }
 
 export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY)
-  localStorage.removeItem(USER_KEY)
+  try {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(USER_KEY)
+    localStorage.removeItem('parkpal.familyId')
+    localStorage.removeItem('parkpal.activeGuest')
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<AuthUser> {
