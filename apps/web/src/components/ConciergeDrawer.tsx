@@ -199,13 +199,6 @@ export default function ConciergeDrawer({
                   <p className="whitespace-pre-wrap break-words">{m.text}</p>
                   {m.result && (
                     <>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {m.result.outcome && <span className="badge bg-ink text-white">{m.result.outcome}</span>}
-                        {m.result.published != null && m.result.published !== false && <span className="badge bg-emerald-600 text-white">Event published</span>}
-                        {m.result.actions.map((a, i) => (
-                          <span key={i} className="badge bg-amber-200 text-amber-900">{actionLabel(a)}</span>
-                        ))}
-                      </div>
                       <Alternatives rides={alts.get(m.id) ?? []} onPick={pick} />
                     </>
                   )}
