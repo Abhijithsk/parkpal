@@ -15,6 +15,11 @@ import { isOrderDone, isRecord } from './format'
 import type { Order, ParkEvent, Toast, Tone } from './types'
 
 export const MAYA_CM = 105
+export const ORDER_HISTORY_TTL_MS = 14 * 24 * 60 * 60 * 1000
+export interface OrderHistoryItem {
+  order: Order
+  archivedAt: number
+}
 export interface GuestProfile {
   id: string
   family_id: string
@@ -103,6 +108,8 @@ interface AppState {
   patchOrder: (id: string | undefined, status: string) => Order | null
   removeOrder: (id: string) => void
   clearOrders: () => void
+  orderHistory: OrderHistoryItem[]
+  clearOrderHistory: () => void
   readyAlert: Order | null
   dismissReadyAlert: () => void
   familyId: string
@@ -305,19 +312,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [setOrders],
   )
 
+  const [orderHistory, setOrderHistory] = usePersistentState<OrderHistoryItem[]>('parkpal.orderHistory', [])
+
   const clearOrders = useCallback(() => {
     setOrders([])
   }, [setOrders])
 
+  const clearOrderHistory = useCallback(() => {
+    setOrderHistory([])
+  }, [setOrderHistory])
+
+  // Auto-prune order history entries older than 14 days
+  useEffect(() => {
+    const prune = () => {
+      const cutoff = Date.now() - ORDER_HISTORY_TTL_MS
+      setOrderHistory((prev) => {
+        const next = prev.filter((item) => item.archivedAt > cutoff)
+        return next.length === prev.length ? prev : next
+      })
+    }
+    prune()
+    const interval = window.setInterval(prune, 60 * 60 * 1000)
+    return () => window.clearInterval(interval)
+  }, [setOrderHistory])
+
+  // Move collected orders to 14-day history after 5s delay
   useEffect(() => {
     const done = orders.filter((o) => isOrderDone(o))
     if (done.length === 0) return
     const timer = window.setTimeout(() => {
+      const now = Date.now()
+      const cutoff = now - ORDER_HISTORY_TTL_MS
       const doneIds = new Set(done.map((o) => o.id))
+      setOrderHistory((prev) => {
+        const valid = prev.filter((item) => item.archivedAt > cutoff && !doneIds.has(item.order.id))
+        const archived = done.map((order) => ({ order, archivedAt: now }))
+        return [...archived, ...valid]
+      })
       setOrders((prev) => prev.filter((o) => !doneIds.has(o.id)))
     }, 5000)
     return () => window.clearTimeout(timer)
-  }, [orders, setOrders])
+  }, [orders, setOrders, setOrderHistory])
 
   const value = useMemo<AppState>(
     () => ({
@@ -335,6 +370,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       patchOrder,
       removeOrder,
       clearOrders,
+      orderHistory,
+      clearOrderHistory,
       readyAlert,
       dismissReadyAlert,
       familyId,
@@ -344,7 +381,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setActiveGuestId,
       addGuest,
     }),
-    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, removeOrder, clearOrders, readyAlert, dismissReadyAlert, familyId, setStoredFamily, guests, activeGuest, setActiveGuestId, addGuest],
+    [live, events, eventCount, toasts, dismissToast, clearEvents, refreshTick, refresh, orders, upsertOrder, patchOrder, removeOrder, clearOrders, orderHistory, clearOrderHistory, readyAlert, dismissReadyAlert, familyId, setStoredFamily, guests, activeGuest, setActiveGuestId, addGuest],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

@@ -15,7 +15,7 @@ type Tab = 'rides' | 'food' | 'passbook'
 
 export default function GuestApp() {
   const { activeGuest } = useApp()
-  const { orders, clearOrders, refreshTick } = useApp()
+  const { orders, clearOrders, orderHistory, clearOrderHistory, refreshTick } = useApp()
   const [tab, setTab] = useState<Tab>('rides')
   const [view, setView] = useState<'map' | 'board'>('map')
   const [heightOn, setHeightOn] = useState(true)
@@ -172,6 +172,8 @@ export default function GuestApp() {
           orders={orders}
           onClearPasses={() => setPasses([])}
           onClearOrders={clearOrders}
+          orderHistory={orderHistory}
+          onClearHistory={clearOrderHistory}
           onBrowseRides={() => setTab('rides')}
           onBrowseFood={() => setTab('food')}
         />
