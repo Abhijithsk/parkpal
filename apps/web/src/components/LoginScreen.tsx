@@ -34,7 +34,7 @@ export default function LoginScreen({ onAuth }: { onAuth: (u: AuthUser) => void 
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-canvas via-sky/40 to-amber-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-mist bg-white/95 p-8 shadow-2xl backdrop-blur">
+      <div className="animate-pop-in w-full max-w-md rounded-2xl border border-mist bg-white/95 p-8 shadow-2xl backdrop-blur">
         <div className="text-center">
           <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink">
             Park<span className="text-amber-500">Pal</span>

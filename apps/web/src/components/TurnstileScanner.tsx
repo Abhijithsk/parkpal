@@ -116,9 +116,18 @@ export default function TurnstileScanner() {
         </button>
       </div>
 
+      {scanning && (
+        <div className="relative mt-4 h-12 overflow-hidden rounded-xl border border-amber-400/30 bg-slate-950">
+          <div className="animate-scan-beam h-1 w-full bg-gradient-to-r from-transparent via-amber-400 to-transparent shadow-[0_0_12px_#fbbf24]" />
+          <p className="absolute inset-0 flex items-center justify-center font-mono text-[11px] tracking-widest text-amber-300/80">
+            VERIFYING HMAC-SHA256 SIGNATURE?
+          </p>
+        </div>
+      )}
+
       {result && (
         <div
-          className={`mt-4 rounded-xl border p-4 transition-all ${
+          className={`animate-pop-in mt-4 rounded-xl border p-4 transition-all ${
             result.decision === 'GRANTED'
               ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200'
               : 'border-rose-500/40 bg-rose-950/60 text-rose-200'

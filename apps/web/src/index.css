@@ -63,3 +63,75 @@
     radial-gradient(circle var(--r) at calc(100% - var(--stub)) 0, #0000 97%, #000) top / 100% 51% no-repeat,
     radial-gradient(circle var(--r) at calc(100% - var(--stub)) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
 }
+
+
+/* Phase 3: Interactive Motion */
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(0.95) translateY(6px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes stripe-march {
+  0% { background-position: 0 0; }
+  100% { background-position: 28px 0; }
+}
+
+@keyframes scan-beam {
+  0%, 100% { transform: translateY(0%); opacity: 0.35; }
+  50% { transform: translateY(100%); opacity: 1; }
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.9); opacity: 0.75; }
+  70% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+.animate-pop-in {
+  animation: pop-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scan-beam {
+  animation: scan-beam 1.2s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.card {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(20, 32, 46, 0.08), 0 16px 36px -14px rgba(20, 32, 46, 0.28);
+}
+
+.btn {
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.stub {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), filter 0.22s ease;
+}
+.stub:hover {
+  transform: translateY(-3px) rotate(-0.3deg);
+  filter: drop-shadow(0 12px 20px rgba(20, 32, 46, 0.18));
+}
+
+.hold-stripes {
+  background-size: 28px 28px;
+  animation: stripe-march 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-in, .animate-scan-beam, .animate-pulse-ring, .hold-stripes {
+    animation: none !important;
+  }
+  .card:hover, .stub:hover, .btn:active {
+    transform: none !important;
+  }
+}
