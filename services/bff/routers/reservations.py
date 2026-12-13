@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 
 from deps import PoolDep, RedisDep, SettingsDep
 from slots import claim_slot, fetch_slot, refund_slot
+from turnstile import sign_pass_token
 
 router = APIRouter(prefix="/api/reservations", tags=["virtual-pass"])
 
@@ -178,6 +179,7 @@ async def create_reservation(
         "slot_booked": row["booked"],
         "slot_capacity": row["capacity"],
         "created_at": row["created_at"].isoformat(),
+        "pass_token": sign_pass_token(str(row["id"]), row["ride_id"], str(row["family_id"])),
     }
     await _idempotent_set(
         redis,
@@ -187,3 +189,64 @@ async def create_reservation(
     )
     response.status_code = 201
     return payload
+
+
+@router.get("")
+async def list_reservations(pool: PoolDep, family_id: UUID | None = None):
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS turnstile_redemptions (
+                reservation_id UUID PRIMARY KEY,
+                redeemed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                scanned_by TEXT NOT NULL
+            )
+            """
+        )
+        if family_id:
+            rows = await conn.fetch(
+                """
+                SELECT r.id, r.family_id, r.ride_id, rd.name AS ride_name, r.slot_id,
+                       r.status, r.rider_count, r.created_at, s.slot_start, s.slot_end,
+                       tr.redeemed_at
+                  FROM reservations r
+                  JOIN rides rd ON rd.id = r.ride_id
+                  JOIN ride_slots s ON s.id = r.slot_id
+                  LEFT JOIN turnstile_redemptions tr ON tr.reservation_id = r.id
+                 WHERE r.family_id = $1
+                 ORDER BY r.created_at DESC
+                 LIMIT 25
+                """,
+                family_id,
+            )
+        else:
+            rows = await conn.fetch(
+                """
+                SELECT r.id, r.family_id, r.ride_id, rd.name AS ride_name, r.slot_id,
+                       r.status, r.rider_count, r.created_at, s.slot_start, s.slot_end,
+                       tr.redeemed_at
+                  FROM reservations r
+                  JOIN rides rd ON rd.id = r.ride_id
+                  JOIN ride_slots s ON s.id = r.slot_id
+                  LEFT JOIN turnstile_redemptions tr ON tr.reservation_id = r.id
+                 ORDER BY r.created_at DESC
+                 LIMIT 25
+                """
+            )
+        return [
+            {
+                "id": str(row["id"]),
+                "family_id": str(row["family_id"]),
+                "ride_id": row["ride_id"],
+                "ride_name": row["ride_name"],
+                "slot_id": str(row["slot_id"]),
+                "status": "redeemed" if row["redeemed_at"] else str(row["status"]),
+                "rider_count": row["rider_count"],
+                "slot_start": row["slot_start"].isoformat(),
+                "slot_end": row["slot_end"].isoformat(),
+                "created_at": row["created_at"].isoformat(),
+                "redeemed_at": row["redeemed_at"].isoformat() if row["redeemed_at"] else None,
+                "pass_token": sign_pass_token(str(row["id"]), row["ride_id"], str(row["family_id"])),
+            }
+            for row in rows
+        ]

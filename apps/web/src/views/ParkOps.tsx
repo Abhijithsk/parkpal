@@ -1,3 +1,4 @@
+import TurnstileScanner from '../components/TurnstileScanner'
 import { useEffect, useRef, useState } from 'react'
 import { setOrderStatus, simRain, simReset } from '../lib/api'
 import { useApp } from '../lib/AppState'
@@ -204,6 +205,8 @@ export default function ParkOps() {
           )}
         </section>
       </div>
+    
+      <TurnstileScanner />
     </div>
   )
 }

@@ -80,6 +80,8 @@ def create_app() -> FastAPI:
     from routers import guests
     from routers import auth
     app.include_router(auth.router)
+    from routers import turnstile
+    app.include_router(turnstile.router)
     app.include_router(guests.router)
     app.include_router(sse.router)
 
