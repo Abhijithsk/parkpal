@@ -118,14 +118,25 @@ export default function GuestSwitcher() {
                     required
                   />
                 </div>
-                <label className="mt-5 flex items-center gap-1.5 text-xs font-semibold text-ink/80">
-                  <input
-                    type="checkbox"
-                    checked={isChild}
-                    onChange={(e) => setIsChild(e.target.checked)}
-                  />
-                  Child
-                </label>
+                <div className="flex flex-col">
+                  <span className="block text-xs font-semibold text-ink/70">Type</span>
+                  <div className="mt-1 inline-flex rounded-lg bg-sky p-0.5 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setIsChild(true)}
+                      className={`rounded-md px-2.5 py-1.5 transition ${isChild ? 'bg-white text-ink shadow-sm' : 'text-ink/60'}`}
+                    >
+                      Child
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsChild(false)}
+                      className={`rounded-md px-2.5 py-1.5 transition ${!isChild ? 'bg-white text-ink shadow-sm' : 'text-ink/60'}`}
+                    >
+                      Adult
+                    </button>
+                  </div>
+                </div>
               </div>
               {err && <p className="text-xs text-rose-600">{err}</p>}
               <button
@@ -133,7 +144,7 @@ export default function GuestSwitcher() {
                 disabled={saving}
                 className="w-full rounded-lg bg-ink py-2 text-sm font-semibold text-white hover:bg-ink/90 disabled:opacity-50"
               >
-                {saving ? 'Saving?' : 'Save & Switch'}
+                {saving ? 'Saving...' : 'Save & Switch'}
               </button>
             </form>
           )}
